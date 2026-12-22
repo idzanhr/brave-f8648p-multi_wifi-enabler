@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px/1.4 system-ui, Arial, sans-serif; width: 350px; margin: 0; padding: 12px; color: #1b1b1b; }
+  h1 { font-size: 14px; margin: 0 0 8px; }
+  .hint { color: #666; font-size: 11px; margin: 0 0 8px; }
+  label { display: block; margin: 8px 0 2px; font-weight: 600; }
+  input[type=text], input[type=password], select { width: 100%; box-sizing: border-box; padding: 5px; }
+  .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .row input[type=checkbox] { margin: 0; }
+  .inline { display: flex; gap: 6px; }
+  .inline input { flex: 1; }
+  .inline button { flex: 0 0 auto; padding: 0 10px; }
+  .btns { display: flex; gap: 8px; margin: 12px 0 8px; }
+  button { padding: 8px; border: 0; border-radius: 4px; cursor: pointer; font-weight: 600; }
+  .btns button { flex: 1; }
+  .preview { background: #e4e9ef; }
+  .apply { background: #017297; color: #fff; }
+  .tabs { display: flex; gap: 4px; margin: 10px 0 6px; border-bottom: 1px solid #ddd; }
+  .tab { padding: 6px 10px; cursor: pointer; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; color: #666; }
+  .tab.active { background: #f4f6f8; color: #017297; font-weight: 700; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+  pre { background: #0f1720; color: #cfe3ef; padding: 8px; border-radius: 4px; max-height: 200px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 11px; }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: #666; font-size: 11px; }
+  .warn { color: #a23; font-size: 11px; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <h1>ZTE F8648P — Multi-WiFi Enabler</h1>
+
+  <label for="ip">Router IP / host</label>
+  <div class="inline">
+    <input type="text" id="ip" placeholder="192.168.1.1" value="192.168.1.1">
+    <button class="preview" id="open">Open</button>
+  </div>
+  <p class="hint">Requests run against whatever router page is the active tab. "Open" just loads the admin page.</p>
+
+  <div class="tabs">
+    <div class="tab active" data-pane="wifi">Multi-WiFi</div>
+    <div class="tab" data-pane="pw">Login password</div>
+  </div>
+
+  <!-- WiFi pane -->
+  <div class="pane active" id="pane-wifi">
+    <p class="hint">Open the <b>WLAN SSID Configuration</b> page first, then use this.</p>
+
+    <label for="slot">Target slot</label>
+    <select id="slot">
+      <option value="DEV.WIFI.AP2">SSID2 — 2.4 GHz (clones SSID1)</option>
+      <option value="DEV.WIFI.AP3">SSID3 — 2.4 GHz (clones SSID1)</option>
+      <option value="DEV.WIFI.AP4">SSID4 — 2.4 GHz (clones SSID1)</option>
+      <option value="DEV.WIFI.AP6">SSID6 — 5 GHz (clones SSID5)</option>
+      <option value="DEV.WIFI.AP7">SSID7 — 5 GHz (clones SSID5)</option>
+      <option value="DEV.WIFI.AP8">SSID8 — 5 GHz (clones SSID5)</option>
+    </select>
+
+    <label for="ssid">New SSID name</label>
+    <input type="text" id="ssid" placeholder="My Extra WiFi">
+
+    <label for="pass">New password (WPA, 8+ chars)</label>
+    <input type="text" id="pass" placeholder="at least 8 characters">
+
+    <div class="row">
+      <input type="checkbox" id="hide">
+      <label for="hide" style="margin:0;font-weight:400;">Hide this SSID (broadcast off)</label>
+    </div>
+
+    <details>
+      <summary>Advanced: manual POST URL</summary>
+      <input type="text" id="wifiUrl" placeholder="auto-detected from page">
+    </details>
+
+    <div class="btns">
+      <button class="preview" data-act="wifi-preview">Preview</button>
+      <button class="apply" data-act="wifi-fire">Fire</button>
+    </div>
+  </div>
+
+  <!-- Password pane -->
+  <div class="pane" id="pane-pw">
+    <p class="hint">Open the router's <b>User Management / Login Password</b> page first, then use this.</p>
+
+    <label for="oldpass">Current password</label>
+    <input type="password" id="oldpass" placeholder="current login password">
+
+    <label for="newpass">New password</label>
+    <input type="password" id="newpass" placeholder="new login password">
+
+    <label for="confpass">Confirm new password</label>
+    <input type="password" id="confpass" placeholder="repeat new password">
+
+    <details>
+      <summary>Advanced: manual POST URL</summary>
+      <input type="text" id="pwUrl" placeholder="auto-detected from page">
+    </details>
+
+    <p class="warn">Preview first — it shows which fields it detected. Changing the login password can log you out; you'll sign back in with the new one.</p>
+
+    <div class="btns">
+      <button class="preview" data-act="pw-preview">Preview</button>
+      <button class="apply" data-act="pw-apply">Apply</button>
+    </div>
+  </div>
+
+  <pre id="out">Preview first on either tab — it shows the exact request (secrets masked) without sending. Then Fire / Apply.</pre>
+
+  <script src="popup.js"></script>
+</body>
+</html>
