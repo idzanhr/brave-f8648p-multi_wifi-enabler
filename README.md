@@ -39,10 +39,14 @@ If your router's admin page is on an address not already listed, add it to
 
 ## How it works
 
-Each action injects a small function into the active router tab. That function
-reads a fresh single-use `_sessionTOKEN` from the page, serialises the real form
-fields (skipping `PostIgnore` elements, exactly like the stock GUI), applies your
-overrides, and POSTs to the page's own handler URL with `credentials: include`.
+Each action injects a small function into the active router tab (in the page's own
+JS context). That function reads the page's session token (`_sessionTmpToken`),
+serialises the real form fields (skipping `PostIgnore` elements, exactly like the
+stock GUI), applies your overrides, reproduces the page's own request signature
+(the `Check` header, computed with the page's `sha256` + `asyEncode` when the
+firmware's `IntegCheck` is on — the same step the Apply button performs), and POSTs
+to the page's own handler URL with `credentials: include`. In other words it issues
+the identical request the GUI would, for a slot the GUI doesn't draw a form for.
 
 The Multi-WiFi action targets a different AP instance (e.g. `DEV.WIFI.AP2`) than
 your main network, so a malformed request cannot overwrite your primary SSID.

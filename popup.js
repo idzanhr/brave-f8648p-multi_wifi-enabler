@@ -25,8 +25,11 @@ function proberWifi(opts) {
     }
     if (!url) return { error: "Could not auto-detect the POST URL. Capture the Apply request once and paste its URL in Advanced." };
 
-    var tok = (document.getElementById("_sessionTOKEN") || {}).value || "";
-    if (!tok) return { error: "No _sessionTOKEN on page. Are you still logged in?" };
+    var tok = (typeof window.sessionTmpToken !== "undefined" && window.sessionTmpToken)
+      || (typeof window._sessionTOKEN !== "undefined" && window._sessionTOKEN)
+      || (typeof window._sessionTmpToken !== "undefined" && window._sessionTmpToken)
+      || (document.getElementById("_sessionTOKEN") || {}).value || "";
+    if (!tok) return { error: "Session token not found (tried window.sessionTmpToken / _sessionTOKEN / #_sessionTOKEN). Run Diagnose — its tokenGlobals list shows the real variable name." };
 
     var pairs = {};
     form.querySelectorAll("input[name], select[name]").forEach(function (el) {
@@ -55,14 +58,23 @@ function proberWifi(opts) {
 
     var parts = ["IF_ACTION=Apply"];
     Object.keys(pairs).forEach(function (k) { parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(pairs[k])); });
-    parts.push("_sessionTOKEN=" + encodeURIComponent(tok));
+    parts.push("_sessionTOKEN=" + tok); // raw, exactly as the page's dataPost() appends it
     var body = parts.join("&");
-    var masked = body.split(encodeURIComponent(opts.pass)).join("***").split(encodeURIComponent(tok)).join("<token>");
+    var integOn = !!(window.commConf && window.commConf.IntegCheck);
+    var masked = body.split(encodeURIComponent(opts.pass)).join("***").split(opts.pass).join("***").split(tok).join("<token>");
 
-    if (opts.dryRun) return { dryRun: true, url: url, cloneFrom: srcAp, writeTo: dstAp, body: masked };
+    if (opts.dryRun) return { dryRun: true, url: url, cloneFrom: srcAp, writeTo: dstAp, integCheck: integOn, body: masked };
 
-    return fetch(url, { method: "POST", credentials: "include", headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" }, body: body })
-      .then(function (r) { return r.text().then(function (t) { return { status: r.status, ok: r.ok, writeTo: dstAp, response: t.slice(0, 3000) }; }); })
+    // Reproduce the page's own request signing (same step the Apply button runs).
+    var headers = { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" };
+    try {
+      if (integOn && typeof window.sha256 === "function" && typeof window.asyEncode === "function") {
+        headers["Check"] = window.asyEncode(window.sha256(body));
+      }
+    } catch (e) { return { error: "could not build integrity header from page functions: " + String(e) }; }
+
+    return fetch(url, { method: "POST", credentials: "include", headers: headers, body: body })
+      .then(function (r) { return r.text().then(function (t) { return { status: r.status, ok: r.ok, writeTo: dstAp, sentCheck: !!headers["Check"], response: t.slice(0, 3000) }; }); })
       .catch(function (e) { return { error: "fetch failed: " + String(e) }; });
   } catch (e) { return { error: String(e) }; }
 }
@@ -78,8 +90,11 @@ function proberPw(opts) {
 
     var form = pwInputs[0].closest("form") || pwInputs[0].closest(".formTbl") || document.body;
 
-    var tok = (document.getElementById("_sessionTOKEN") || {}).value || "";
-    if (!tok) return { error: "No _sessionTOKEN on page. Are you still logged in?" };
+    var tok = (typeof window.sessionTmpToken !== "undefined" && window.sessionTmpToken)
+      || (typeof window._sessionTOKEN !== "undefined" && window._sessionTOKEN)
+      || (typeof window._sessionTmpToken !== "undefined" && window._sessionTmpToken)
+      || (document.getElementById("_sessionTOKEN") || {}).value || "";
+    if (!tok) return { error: "Session token not found (tried window.sessionTmpToken / _sessionTOKEN / #_sessionTOKEN). Run Diagnose — its tokenGlobals list shows the real variable name." };
 
     var url = (opts.urlOverride || "").trim();
     if (!url) {
@@ -120,19 +135,48 @@ function proberPw(opts) {
 
     var parts = ["IF_ACTION=Apply"];
     Object.keys(pairs).forEach(function (k) { parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(pairs[k])); });
-    parts.push("_sessionTOKEN=" + encodeURIComponent(tok));
+    parts.push("_sessionTOKEN=" + tok);
     var body = parts.join("&");
+    var integOn = !!(window.commConf && window.commConf.IntegCheck);
     var masked = body;
-    [opts.newpass, opts.oldpass].forEach(function (p) { if (p) masked = masked.split(encodeURIComponent(p)).join("***"); });
-    masked = masked.split(encodeURIComponent(tok)).join("<token>");
+    [opts.newpass, opts.oldpass].forEach(function (p) { if (p) masked = masked.split(encodeURIComponent(p)).join("***").split(p).join("***"); });
+    masked = masked.split(tok).join("<token>");
 
     var detected = { old: fname(mapped.old), new: fname(mapped.neu), confirm: fname(mapped.conf) };
-    if (opts.dryRun) return { dryRun: true, url: url, detectedFields: detected, body: masked };
+    if (opts.dryRun) return { dryRun: true, url: url, detectedFields: detected, integCheck: integOn, body: masked };
 
-    return fetch(url, { method: "POST", credentials: "include", headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" }, body: body })
-      .then(function (r) { return r.text().then(function (t) { return { status: r.status, ok: r.ok, detectedFields: detected, response: t.slice(0, 3000) }; }); })
+    var headers = { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" };
+    try {
+      if (integOn && typeof window.sha256 === "function" && typeof window.asyEncode === "function") {
+        headers["Check"] = window.asyEncode(window.sha256(body));
+      }
+    } catch (e) { return { error: "could not build integrity header from page functions: " + String(e) }; }
+
+    return fetch(url, { method: "POST", credentials: "include", headers: headers, body: body })
+      .then(function (r) { return r.text().then(function (t) { return { status: r.status, ok: r.ok, detectedFields: detected, sentCheck: !!headers["Check"], response: t.slice(0, 3000) }; }); })
       .catch(function (e) { return { error: "fetch failed: " + String(e) }; });
   } catch (e) { return { error: String(e) }; }
+}
+
+// --- Diagnostic: report, per frame, what SSID-related elements are visible ---
+function diagnose() {
+  function q(sel) { try { return document.querySelectorAll(sel).length; } catch (e) { return -1; } }
+  function ids(sel) { try { return Array.prototype.slice.call(document.querySelectorAll(sel)).map(function (e) { return e.id; }); } catch (e) { return []; } }
+  function tokGlobals() { try { return Object.keys(window).filter(function (k) { return /tok/i.test(k); }).slice(0, 15); } catch (e) { return []; } }
+  try {
+    return {
+      url: location.href,
+      title: document.title,
+      childFrames: document.querySelectorAll("iframe, frame").length,
+      ssidInstanceIds: ids('[id^="template_WLANSSIDConf"]'),
+      any_WLANSSIDConf: q('[id*="WLANSSIDConf"]'),
+      ESSID_fields: q('[id^="ESSID"]'),
+      SSID_InstNum: (function () { var all = document.querySelectorAll("#_InstNum"); return all.length ? all[all.length - 1].value : null; })(),
+      has_sessionTOKEN_el: !!document.getElementById("_sessionTOKEN"),
+      global_sessionTmpToken: (typeof window.sessionTmpToken !== "undefined"),
+      tokenGlobals: tokGlobals()
+    };
+  } catch (e) { return { error: String(e), url: location.href }; }
 }
 
 /* ===================== popup wiring ===================== */
@@ -144,8 +188,17 @@ async function inject(fn, args) {
   var tab = tabs[0];
   if (!tab) { out("No active tab."); return; }
   try {
-    var res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: fn, args: [args] });
-    out(res && res[0] ? res[0].result : "No result returned.");
+    // ZTE loads page content inside an inner frame, so inject into ALL frames
+    // and use whichever one actually found the form (the rest return an error).
+    var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, world: "MAIN", func: fn, args: [args] });
+    var good = null, firstErr = null;
+    (res || []).forEach(function (r) {
+      var val = r && r.result;
+      if (!val) return;
+      if (val.error) { if (!firstErr) firstErr = val; }
+      else if (!good) good = val;
+    });
+    out(good || firstErr || "No result returned. Make sure the router page is the active tab.");
   } catch (e) {
     out("Injection error: " + e.message + "\n\nMake sure the router page is the active tab.");
   }
@@ -165,8 +218,26 @@ function runPw(dry) {
   inject(proberPw, o);
 }
 
+async function runDiag() {
+  var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  var tab = tabs[0];
+  if (!tab) { out("No active tab."); return; }
+  try {
+    var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, world: "MAIN", func: diagnose });
+    var frames = (res || []).map(function (r) {
+      var o = { frameId: r.frameId }, v = r.result || {};
+      Object.keys(v).forEach(function (k) { o[k] = v[k]; });
+      return o;
+    });
+    out({ framesInjected: frames.length, frames: frames });
+  } catch (e) {
+    out("Diagnose error: " + e.message);
+  }
+}
+
 document.addEventListener("click", function (e) {
   var t = e.target;
+  if (t.id === "diag") { runDiag(); return; }
   if (t.classList.contains("tab")) {
     document.querySelectorAll(".tab").forEach(function (x) { x.classList.remove("active"); });
     document.querySelectorAll(".pane").forEach(function (x) { x.classList.remove("active"); });
