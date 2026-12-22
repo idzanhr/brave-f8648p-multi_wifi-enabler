@@ -1,5 +1,7 @@
 # ZTE F8648P Multi-WiFi Enabler
 
+![ZTE F8648P Multi-WiFi Enabler](banner.png)
+
 A small, private Brave/Chrome (Manifest V3) extension for the **ZTE ZXHN F8648P**
 XGS-PON ONT as shipped by some ISPs, where the `user`-level web GUI only exposes
 the two main networks (SSID1 / SSID5) and hides the other SSID slots.
@@ -40,13 +42,18 @@ If your router's admin page is on an address not already listed, add it to
 ## How it works
 
 Each action injects a small function into the active router tab (in the page's own
-JS context). That function reads the page's session token (`_sessionTmpToken`),
-serialises the real form fields (skipping `PostIgnore` elements, exactly like the
-stock GUI), applies your overrides, reproduces the page's own request signature
-(the `Check` header, computed with the page's `sha256` + `asyEncode` when the
-firmware's `IntegCheck` is on — the same step the Apply button performs), and POSTs
-to the page's own handler URL with `credentials: include`. In other words it issues
-the identical request the GUI would, for a slot the GUI doesn't draw a form for.
+JS context). For the Wi-Fi action it sets the fields on the cloned SSID form,
+points its instance id at the target slot, then calls the page's **own**
+`hiddenValueChangeByCustom` transform and `InitialPostData` serializer — the exact
+code the Apply button runs — so every required field (including id-only hidden
+fields like `WebSecType`) is present and encoded correctly. It then appends the
+session token (`_sessionTmpToken`) and the page's integrity signature (the `Check`
+header, `asyEncode(sha256(body))`, when the firmware's `IntegCheck` is on) and POSTs
+to the page's own handler URL with `credentials: include`. In short, it issues the
+identical request the GUI would, for a slot the GUI doesn't draw a form for.
+
+A safety guard reads the serialized `_InstID` back and refuses to send if it isn't
+the chosen extra slot, so the action can never overwrite the main SSID.
 
 The Multi-WiFi action targets a different AP instance (e.g. `DEV.WIFI.AP2`) than
 your main network, so a malformed request cannot overwrite your primary SSID.

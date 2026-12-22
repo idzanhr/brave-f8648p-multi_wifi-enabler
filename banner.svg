@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="75%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e7eef4"/>
+    </radialGradient>
+    <linearGradient id="router" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e8eff5"/>
+      <stop offset="100%" stop-color="#c3d2df"/>
+    </linearGradient>
+    <linearGradient id="zgrad" gradientUnits="userSpaceOnUse" x1="0" y1="150" x2="0" y2="470">
+      <stop offset="0%" stop-color="#2bb4f6"/>
+      <stop offset="100%" stop-color="#0072b2"/>
+    </linearGradient>
+    <filter id="zshadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
+      <feOffset dx="0" dy="9" result="off"/>
+      <feFlood flood-color="#00496e" flood-opacity="0.35"/>
+      <feComposite in2="off" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#bg)"/>
+
+  <!-- ===== Router (background rendition) ===== -->
+  <g opacity="0.9">
+    <!-- Wi-Fi broadcast arcs -->
+    <g fill="none" stroke="#008FD5" stroke-linecap="round">
+      <path d="M 548 372 A 92 92 0 0 1 732 372" stroke-width="11" opacity="0.45"/>
+      <path d="M 498 372 A 142 142 0 0 1 782 372" stroke-width="11" opacity="0.28"/>
+      <path d="M 448 372 A 192 192 0 0 1 832 372" stroke-width="11" opacity="0.16"/>
+    </g>
+
+    <!-- Antennas (behind body) -->
+    <g fill="#b7c6d4" stroke="#9db0bf" stroke-width="2">
+      <g transform="rotate(-18 520 384)"><rect x="512" y="236" width="16" height="152" rx="8"/><circle cx="520" cy="236" r="11"/></g>
+      <g transform="rotate(18 760 384)"><rect x="752" y="236" width="16" height="152" rx="8"/><circle cx="760" cy="236" r="11"/></g>
+    </g>
+
+    <!-- Body -->
+    <rect x="400" y="372" width="480" height="152" rx="26" fill="url(#router)" stroke="#a7bacb" stroke-width="2"/>
+    <rect x="420" y="386" width="440" height="20" rx="10" fill="#ffffff" opacity="0.55"/>
+
+    <!-- LED indicators -->
+    <g>
+      <circle cx="444" cy="502" r="7" fill="#2ed47a"/>
+      <circle cx="474" cy="502" r="7" fill="#008FD5"/>
+      <circle cx="504" cy="502" r="7" fill="#2ed47a"/>
+      <circle cx="534" cy="502" r="7" fill="#ffc233"/>
+    </g>
+    <!-- Ethernet ports -->
+    <g fill="#48596a">
+      <rect x="770" y="494" width="24" height="16" rx="3"/>
+      <rect x="800" y="494" width="24" height="16" rx="3"/>
+      <rect x="830" y="494" width="24" height="16" rx="3"/>
+    </g>
+  </g>
+
+  <!-- ===== Big Z (foreground) ===== -->
+  <g filter="url(#zshadow)">
+    <rect x="490" y="150" width="300" height="74" rx="6" fill="url(#zgrad)"/>
+    <rect x="490" y="396" width="300" height="74" rx="6" fill="url(#zgrad)"/>
+    <line x1="788" y1="188" x2="492" y2="432" stroke="url(#zgrad)" stroke-width="78" stroke-linecap="butt"/>
+  </g>
+
+  <!-- ===== Title ===== -->
+  <text x="640" y="582" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="34" font-weight="bold" fill="#33454f" letter-spacing="1">F8648P&#160;&#160;Multi-WiFi&#160;Enabler</text>
+  <text x="640" y="612" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" fill="#7b8b96" letter-spacing="3">UNLOCK THE HIDDEN SSID SLOTS</text>
+</svg>

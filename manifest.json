@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ZTE F8648P Multi-WiFi Enabler",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Enables the extra WiFi SSID slots and changes the login password on your own ZTE F8648P, by driving the router's own web API with your logged-in session.",
   "permissions": ["scripting", "activeTab", "tabs"],
   "host_permissions": [
@@ -10,8 +10,18 @@
     "http://192.168.0.1/*",
     "http://192.168.1.254/*"
   ],
+  "icons": {
+    "16": "icon-16.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "ZTE Extra-SSID Prober"
+    "default_title": "ZTE F8648P Multi-WiFi Enabler",
+    "default_icon": {
+      "16": "icon-16.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    }
   }
 }

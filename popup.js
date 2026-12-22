@@ -8,72 +8,82 @@
 // --- Enable / clone an extra WiFi SSID slot (AP2-4 = 2.4 GHz, AP6-8 = 5 GHz) ---
 function proberWifi(opts) {
   try {
+    var jq = window.jQuery || window.$;
+    if (typeof jq !== "function") return { error: "Page jQuery not found — cannot use the router's own serializer on this build." };
+
     var n = parseInt(opts.slot.replace(/\D/g, ""), 10);
     var inst = n >= 5 ? "1" : "0";
-    var form = document.querySelector("#template_WLANSSIDConf_" + inst);
-    if (!form) return { error: "SSID form (#template_WLANSSIDConf_" + inst + ") not found. Open Local Network -> WLAN -> WLAN SSID Configuration first." };
+    var $T = jq("#template_WLANSSIDConf_" + inst);
+    if (!$T.length) return { error: "SSID form (#template_WLANSSIDConf_" + inst + ") not found. Expand the WLAN SSID Configuration section first." };
+    if (typeof $T.InitialPostData !== "function") return { error: "Page serializer (InitialPostData) not ready. Reload the WLAN page, expand the SSID section, then retry." };
 
-    var srcIdEl = form.querySelector('[id^="_InstID:"]');
-    var srcAp = srcIdEl ? String(srcIdEl.value).replace("DEV.WIFI.", "") : (inst === "1" ? "AP5" : "AP1");
+    var srcAp = String($T.find("[id^='_InstID:']").val() || "").replace("DEV.WIFI.", "") || (inst === "1" ? "AP5" : "AP1");
     var dstAp = opts.slot.replace("DEV.WIFI.", "");
+    if (opts.disable && !opts.pass) opts.pass = "DisabledSlot0"; // throwaway valid key; the slot is being turned off anyway
 
+    // POST URL — same source the page's own submit reads it from.
     var url = (opts.urlOverride || "").trim();
     if (!url) {
-      var head = form.closest(".HeadDIV");
-      var sp = (head && head.querySelector("address span")) || document.querySelector("address span");
-      url = sp ? sp.textContent.trim() : "";
+      var sp = $T.parents(".HeadDIV").find("address span");
+      url = (sp.length ? sp.text() : jq("address span").first().text()).trim();
     }
-    if (!url) return { error: "Could not auto-detect the POST URL. Capture the Apply request once and paste its URL in Advanced." };
+    if (!url) return { error: "Could not find the POST URL (address span). Put it in the Advanced field." };
 
-    var tok = (typeof window.sessionTmpToken !== "undefined" && window.sessionTmpToken)
-      || (typeof window._sessionTOKEN !== "undefined" && window._sessionTOKEN)
-      || (typeof window._sessionTmpToken !== "undefined" && window._sessionTmpToken)
-      || (document.getElementById("_sessionTOKEN") || {}).value || "";
-    if (!tok) return { error: "Session token not found (tried window.sessionTmpToken / _sessionTOKEN / #_sessionTOKEN). Run Diagnose — its tokenGlobals list shows the real variable name." };
+    var tok = (typeof window._sessionTmpToken !== "undefined" && window._sessionTmpToken)
+      || (typeof window.sessionTmpToken !== "undefined" && window.sessionTmpToken) || "";
+    if (!tok) return { error: "Session token (_sessionTmpToken) not found. Run Diagnose to confirm the variable name." };
 
-    var pairs = {};
-    form.querySelectorAll("input[name], select[name]").forEach(function (el) {
-      if (el.classList.contains("PostIgnore")) return;
-      if (el.type === "button" || el.type === "submit") return;
-      var nm = el.getAttribute("name").replace(/:\d+$/, "");
-      if (el.type === "radio") { if (el.checked) pairs[nm] = el.value; return; }
-      if (el.type === "checkbox") { pairs[nm] = el.checked ? el.value : ""; return; }
-      pairs[nm] = el.value;
-    });
-    form.querySelectorAll('[id^="_InstID"]').forEach(function (el) {
-      var raw = el.getAttribute("id").replace(/:\d+$/, "");
-      if (raw === "_InstID") return;
-      pairs[raw] = el.value;
-    });
-    if (srcAp) Object.keys(pairs).forEach(function (k) {
-      if (typeof pairs[k] === "string") pairs[k] = pairs[k].split(srcAp).join(dstAp);
-    });
+    // --- Set fields on the cloned instance form, then let the PAGE serialize it ---
+    // Retarget every instance id (_InstID + _InstID_PSK / _WEP* / _GUEST) to the destination AP.
+    $T.find("[id^='_InstID']").each(function () { if (this.value && srcAp) this.value = this.value.split(srcAp).join(dstAp); });
+    // Enable / disable
+    $T.find("input[name^='Enable:']").prop("checked", false);
+    $T.find("input[name^='Enable:'][value='" + (opts.disable ? "0" : "1") + "']").prop("checked", true);
+    // Hide broadcast
+    $T.find("input[name^='ESSIDHideEnable:'][value='" + (opts.hide ? "1" : "0") + "']").prop("checked", true);
+    // SSID name
+    if (opts.ssid) $T.find("[id^='ESSID:']").val(opts.ssid);
+    // Password — fill hidden + visible + key fields so the page's own transform picks the right one.
+    if (opts.pass) {
+      $T.find("[id^='HiddenKeyPass']").val(opts.pass);
+      $T.find("[id^='VisibleKeyPass']").val(opts.pass);
+      $T.find("[id^='KeyPassphrase:']").val(opts.pass);
+    }
 
-    pairs["_InstID"] = opts.slot;
-    pairs["Enable"] = "1";
-    pairs["ESSID"] = opts.ssid;
-    pairs["ESSIDHideEnable"] = opts.hide ? "1" : "0";
-    pairs["KeyPassphrase"] = opts.pass;
-    pairs["HiddenKeyPass"] = opts.pass;
+    // Run the page's OWN pre-submit transform: sets KeyPassphrase AND the WebSecType security field.
+    try { $T.trigger("hiddenValueChangeByCustom", [$T, "Apply"]); }
+    catch (e) { return { error: "page transform (hiddenValueChangeByCustom) threw: " + String(e) }; }
 
-    var parts = ["IF_ACTION=Apply"];
-    Object.keys(pairs).forEach(function (k) { parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(pairs[k])); });
-    parts.push("_sessionTOKEN=" + tok); // raw, exactly as the page's dataPost() appends it
-    var body = parts.join("&");
+    // Build the body with the page's OWN serializer — includes id-only hidden fields (WebSecType) and encode handling.
+    var postData;
+    try { postData = $T.InitialPostData("Apply"); }
+    catch (e) { return { error: "page serializer (InitialPostData) threw: " + String(e) }; }
+    if (!/(^|&)IF_ACTION=/.test(postData)) postData = "IF_ACTION=Apply&" + postData;
+
+    var decoded;
+    try { decoded = decodeURIComponent(postData); } catch (e) { decoded = postData; }
+
+    // CLOBBER GUARD — extract the main _InstID and refuse if it isn't the chosen slot.
+    var m = decoded.match(/(?:^|&)_InstID=DEV\.WIFI\.(AP\d+)(?:&|$)/);
+    var wroteAp = m ? m[1] : null;
+    if (wroteAp !== dstAp) {
+      return { error: "Aborted by safety guard: serialized _InstID is " + (wroteAp || "not found") + ", not " + dstAp + " — sending this could overwrite your main SSID, so nothing was sent. Body head: " + decoded.slice(0, 180) };
+    }
+
+    // Token + integrity header, exactly like the page's dataPost().
+    postData += "&_sessionTOKEN=" + tok;
     var integOn = !!(window.commConf && window.commConf.IntegCheck);
-    var masked = body.split(encodeURIComponent(opts.pass)).join("***").split(opts.pass).join("***").split(tok).join("<token>");
-
-    if (opts.dryRun) return { dryRun: true, url: url, cloneFrom: srcAp, writeTo: dstAp, integCheck: integOn, body: masked };
-
-    // Reproduce the page's own request signing (same step the Apply button runs).
     var headers = { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" };
     try {
-      if (integOn && typeof window.sha256 === "function" && typeof window.asyEncode === "function") {
-        headers["Check"] = window.asyEncode(window.sha256(body));
-      }
-    } catch (e) { return { error: "could not build integrity header from page functions: " + String(e) }; }
+      if (integOn && typeof window.sha256 === "function" && typeof window.asyEncode === "function") headers["Check"] = window.asyEncode(window.sha256(postData));
+    } catch (e) { return { error: "integrity header build failed: " + String(e) }; }
 
-    return fetch(url, { method: "POST", credentials: "include", headers: headers, body: body })
+    var masked = postData.split(tok).join("<token>");
+    if (opts.pass) masked = masked.split(encodeURIComponent(opts.pass)).join("***").split(opts.pass).join("***");
+
+    if (opts.dryRun) return { dryRun: true, url: url, cloneFrom: srcAp, writeTo: dstAp, action: opts.disable ? "DISABLE" : "enable", hasWebSecType: /WebSecType/.test(decoded), integCheck: integOn, body: masked };
+
+    return fetch(url, { method: "POST", credentials: "include", headers: headers, body: postData })
       .then(function (r) { return r.text().then(function (t) { return { status: r.status, ok: r.ok, writeTo: dstAp, sentCheck: !!headers["Check"], response: t.slice(0, 3000) }; }); })
       .catch(function (e) { return { error: "fetch failed: " + String(e) }; });
   } catch (e) { return { error: String(e) }; }
@@ -205,9 +215,12 @@ async function inject(fn, args) {
 }
 
 function runWifi(dry) {
-  var o = { slot: v("slot"), ssid: v("ssid"), pass: v("pass"), hide: document.getElementById("hide").checked, urlOverride: v("wifiUrl"), dryRun: dry };
-  if (!o.ssid) return out("Enter an SSID name.");
-  if (o.pass.length < 8) return out("WPA password must be at least 8 characters.");
+  var disable = document.getElementById("disable").checked;
+  var o = { slot: v("slot"), ssid: v("ssid"), pass: v("pass"), hide: document.getElementById("hide").checked, disable: disable, urlOverride: v("wifiUrl"), dryRun: dry };
+  if (!disable) {
+    if (!o.ssid) return out("Enter an SSID name.");
+    if (o.pass.length < 8) return out("WPA password must be at least 8 characters.");
+  }
   inject(proberWifi, o);
 }
 
