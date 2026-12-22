@@ -77,6 +77,11 @@ For use on **your own router** with **your own credentials**. No credentials,
 tokens, or device identifiers are stored or transmitted anywhere except to your
 own router over your LAN.
 
+## Credits
+
+Built by [idzanhr](https://github.com/idzanhr), with pair-programming help from
+**Claude** (Anthropic) — see [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
 ## License
 
 [MPL-2.0](LICENSE)
