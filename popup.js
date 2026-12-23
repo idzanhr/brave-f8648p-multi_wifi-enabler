@@ -168,6 +168,99 @@ function proberPw(opts) {
   } catch (e) { return { error: String(e) }; }
 }
 
+// --- Configure Guest WiFi on a slot (adds SSID Isolation), via the page's own serializer ---
+function proberGuest(opts) {
+  try {
+    var jq = window.jQuery || window.$;
+    if (typeof jq !== "function") return { error: "Page jQuery not found." };
+
+    var $head = jq("#WlanGuestwifi");
+    if (!$head.length) return { error: "Guest WiFi section (#WlanGuestwifi) not found. Open Local Network -> WLAN -> Guest WiFi and expand it first." };
+
+    // Find an existing guest instance for this slot; if none exist, CREATE one from the blank base template.
+    var $T = null, creating = false;
+    $head.find("[id^='template_WlanGuestwifi_']").each(function () {
+      var $i = jq(this);
+      if (String($i.find("[id^='_InstID:']").val() || "") === opts.slot) $T = $i;
+    });
+    if (!$T) {
+      $T = $head.find("#template_WlanGuestwifi");
+      if (!$T.length) return { error: "Guest base template not found. Open the Guest WiFi page and expand the section first." };
+      creating = true;
+    }
+    if (typeof $T.InitialPostData !== "function") return { error: "Page serializer not ready. Reload the Guest WiFi page and expand the section." };
+
+    var dstAp = opts.slot.replace("DEV.WIFI.", "");
+    if (opts.disable && !opts.pass) opts.pass = "DisabledSlot0";
+
+    var url = (opts.urlOverride || "").trim();
+    if (!url) { var sp = $head.find("address span"); url = (sp.length ? sp.text() : "").trim(); }
+    if (!url) return { error: "Guest POST URL not found (address span). Put it in the Advanced field." };
+
+    var tok = (typeof window._sessionTmpToken !== "undefined" && window._sessionTmpToken)
+      || (typeof window.sessionTmpToken !== "undefined" && window.sessionTmpToken) || "";
+    if (!tok) return { error: "Session token (_sessionTmpToken) not found. Run Diagnose." };
+
+    // Field setters that work for both an instance (id="Foo:0") and the base template (id="Foo").
+    function gsel(base) { return "[id='" + base + "'],[id^='" + base + ":']"; }
+    function setVal(base, val) { $T.find(gsel(base)).val(val); }
+    function setRadio(name, val) {
+      var sel = "input[name='" + name + "'],input[name^='" + name + ":']";
+      $T.find(sel).prop("checked", false);
+      $T.find(sel).filter("[value='" + val + "']").prop("checked", true);
+    }
+
+    if (creating) {
+      // Point the blank base template at the target AP and its sub-instances, as a WPA (PSK) network.
+      setVal("_InstID", opts.slot);
+      setVal("_InstID_PSK", opts.slot + ".PSK1");
+      setVal("_InstID_WEP0", opts.slot + ".WEP1");
+      setVal("_InstID_WEP1", opts.slot + ".WEP2");
+      setVal("_InstID_WEP2", opts.slot + ".WEP3");
+      setVal("_InstID_WEP3", opts.slot + ".WEP4");
+      var $enc = $T.find(gsel("EncryptionType"));
+      if (!$enc.val() || $enc.val() === "No Security") $enc.val("WPA/WPA2-PSK-TKIP/AES");
+      setVal("_PSKCONIG", "Y");
+      setVal("_WEPCONIG", "N");
+    }
+
+    setRadio("Enable", opts.disable ? "0" : "1");
+    setRadio("ESSIDHideEnable", opts.hide ? "1" : "0");
+    setRadio("VapIsolationEnable", opts.isolate ? "1" : "0");
+    if (opts.ssid) setVal("ESSID", opts.ssid);
+    if (opts.pass) { setVal("KeyPassphrase", opts.pass); $T.find("[id^='HiddenKeyPass']").val(opts.pass); $T.find("[id^='VisibleKeyPass']").val(opts.pass); }
+    setVal("MaxUserNum", opts.maxClients || "32");
+
+    try { $T.trigger("hiddenValueChangeByCustom", [$T, "Apply"]); }
+    catch (e) { return { error: "page transform threw: " + String(e) }; }
+
+    var postData;
+    try { postData = $T.InitialPostData("Apply"); }
+    catch (e) { return { error: "page serializer threw: " + String(e) }; }
+    if (!/(^|&)IF_ACTION=/.test(postData)) postData = "IF_ACTION=Apply&" + postData;
+
+    var decoded; try { decoded = decodeURIComponent(postData); } catch (e) { decoded = postData; }
+    var m = decoded.match(/(?:^|&)_InstID=DEV\.WIFI\.(AP\d+)(?:&|$)/);
+    var wroteAp = m ? m[1] : null;
+    if (wroteAp !== dstAp) return { error: "Aborted by safety guard: serialized _InstID is " + (wroteAp || "not found") + ", not " + dstAp + ". Nothing sent. Head: " + decoded.slice(0, 160) };
+
+    postData += "&_sessionTOKEN=" + tok;
+    var integOn = !!(window.commConf && window.commConf.IntegCheck);
+    var headers = { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" };
+    try { if (integOn && typeof window.sha256 === "function" && typeof window.asyEncode === "function") headers["Check"] = window.asyEncode(window.sha256(postData)); }
+    catch (e) { return { error: "integrity header build failed: " + String(e) }; }
+
+    var masked = postData.split(tok).join("<token>");
+    if (opts.pass) masked = masked.split(encodeURIComponent(opts.pass)).join("***").split(opts.pass).join("***");
+
+    if (opts.dryRun) return { dryRun: true, mode: creating ? "CREATE" : "edit", url: url, writeTo: dstAp, isolation: !!opts.isolate, hasVapIsolation: /VapIsolationEnable/.test(decoded), hasWebSecType: /WebSecType/.test(decoded), integCheck: integOn, body: masked };
+
+    return fetch(url, { method: "POST", credentials: "include", headers: headers, body: postData })
+      .then(function (r) { return r.text().then(function (t) { return { status: r.status, ok: r.ok, writeTo: dstAp, isolation: !!opts.isolate, sentCheck: !!headers["Check"], response: t.slice(0, 3000) }; }); })
+      .catch(function (e) { return { error: "fetch failed: " + String(e) }; });
+  } catch (e) { return { error: String(e) }; }
+}
+
 // --- Diagnostic: report, per frame, what SSID-related elements are visible ---
 function diagnose() {
   function q(sel) { try { return document.querySelectorAll(sel).length; } catch (e) { return -1; } }
@@ -224,6 +317,22 @@ function runWifi(dry) {
   inject(proberWifi, o);
 }
 
+function runGuest(dry) {
+  var disable = document.getElementById("gdisable").checked;
+  var o = {
+    slot: v("gslot"), ssid: v("gssid"), pass: v("gpass"),
+    hide: document.getElementById("ghide").checked,
+    isolate: document.getElementById("gisolate").checked,
+    maxClients: v("gmax"), disable: disable, urlOverride: v("gurl"), dryRun: dry
+  };
+  if (!disable) {
+    if (!o.ssid) return out("Enter an SSID name.");
+    if (o.pass.length < 8) return out("WPA password must be at least 8 characters.");
+  }
+  if (o.maxClients && !/^([1-9]|[12]\d|3[0-2])$/.test(o.maxClients)) return out("Max clients must be 1-32 (or blank).");
+  inject(proberGuest, o);
+}
+
 function runPw(dry) {
   var o = { oldpass: v("oldpass"), newpass: v("newpass"), urlOverride: v("pwUrl"), dryRun: dry };
   if (!o.newpass) return out("Enter a new password.");
@@ -262,6 +371,8 @@ document.addEventListener("click", function (e) {
   switch (t.dataset.act) {
     case "wifi-preview": runWifi(true); break;
     case "wifi-fire": runWifi(false); break;
+    case "guest-preview": runGuest(true); break;
+    case "guest-fire": runGuest(false); break;
     case "pw-preview": runPw(true); break;
     case "pw-apply": runPw(false); break;
   }

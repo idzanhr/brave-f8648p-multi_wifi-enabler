@@ -41,6 +41,7 @@
 
   <div class="tabs">
     <div class="tab active" data-pane="wifi">Multi-WiFi</div>
+    <div class="tab" data-pane="guest">Guest WiFi</div>
     <div class="tab" data-pane="pw">Login password</div>
   </div>
 
@@ -81,6 +82,53 @@
     <div class="btns">
       <button class="preview" data-act="wifi-preview">Preview</button>
       <button class="apply" data-act="wifi-fire">Fire</button>
+    </div>
+  </div>
+
+  <!-- Guest WiFi pane -->
+  <div class="pane" id="pane-guest">
+    <p class="hint">Open <b>Local Network → WLAN → Guest WiFi</b> and expand the section first. Guest WiFi adds an <b>SSID Isolation</b> option the normal SSID page doesn't.</p>
+
+    <label for="gslot">Target slot</label>
+    <select id="gslot">
+      <option value="DEV.WIFI.AP2">SSID2 — 2.4 GHz</option>
+      <option value="DEV.WIFI.AP3">SSID3 — 2.4 GHz</option>
+      <option value="DEV.WIFI.AP4">SSID4 — 2.4 GHz</option>
+      <option value="DEV.WIFI.AP6">SSID6 — 5 GHz</option>
+      <option value="DEV.WIFI.AP7">SSID7 — 5 GHz</option>
+      <option value="DEV.WIFI.AP8">SSID8 — 5 GHz</option>
+    </select>
+
+    <label for="gssid">SSID name</label>
+    <input type="text" id="gssid" placeholder="Guest">
+
+    <label for="gpass">Password (WPA, 8+ chars)</label>
+    <input type="text" id="gpass" placeholder="at least 8 characters">
+
+    <div class="row">
+      <input type="checkbox" id="gisolate" checked>
+      <label for="gisolate" style="margin:0;font-weight:400;">SSID Isolation (clients can't reach each other / the LAN)</label>
+    </div>
+    <div class="row">
+      <input type="checkbox" id="ghide">
+      <label for="ghide" style="margin:0;font-weight:400;">Hide this SSID (broadcast off)</label>
+    </div>
+    <div class="row">
+      <input type="checkbox" id="gdisable">
+      <label for="gdisable" style="margin:0;font-weight:400;">Disable this slot (turn it off)</label>
+    </div>
+
+    <label for="gmax">Max clients (optional, 1–32)</label>
+    <input type="text" id="gmax" placeholder="e.g. 8">
+
+    <details>
+      <summary>Advanced: manual POST URL</summary>
+      <input type="text" id="gurl" placeholder="auto-detected from page">
+    </details>
+
+    <div class="btns">
+      <button class="preview" data-act="guest-preview">Preview</button>
+      <button class="apply" data-act="guest-fire">Fire</button>
     </div>
   </div>
 

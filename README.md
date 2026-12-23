@@ -16,6 +16,10 @@ account for a given action, it works; if it doesn't, nothing happens.
 - **Multi-WiFi** — enable an extra SSID (slots AP2–AP4 on 2.4 GHz, AP6–AP8 on
   5 GHz) by cloning the security settings of your main network and giving it a new
   name + password.
+- **Guest WiFi** — create a guest network on a spare slot with **SSID Isolation**
+  (clients can't reach each other or the LAN) plus a max-clients limit — even when
+  the ISP ships the Guest WiFi page empty with no "add" button. Built from the
+  page's blank template and pointed at the chosen slot.
 - **Login password** — change the web-login password from a simple form.
 - **Preview first** — every action has a dry-run that shows the exact request
   (secrets masked) and the fields it detected, *without sending anything*.
@@ -34,6 +38,7 @@ If your router's admin page is on an address not already listed, add it to
 
 1. Log into the router and open the relevant page:
    - *Multi-WiFi* → the **WLAN SSID Configuration** page.
+   - *Guest WiFi* → the **Local Network → WLAN → Guest WiFi** page (expand the section).
    - *Login password* → the **User Management / Login Password** page.
 2. Keep that tab active and click the extension icon.
 3. Fill the fields, click **Preview** to inspect the request, then **Fire** /
